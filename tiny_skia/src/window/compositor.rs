@@ -6,7 +6,7 @@ use crate::graphics::{self, Viewport};
 use crate::{Layer, Renderer, Settings};
 
 use std::collections::VecDeque;
-use std::num::NonZeroU32;
+use std::num::{NonZero, NonZeroU32};
 
 #[allow(missing_debug_implementations)]
 pub struct Compositor {
@@ -213,7 +213,22 @@ pub fn present<T: AsRef<str>>(
         overlay,
     );
 
-    buffer.present().map_err(|_| compositor::SurfaceError::Lost)
+    let scale_factor = viewport.scale_factor() as f32;
+    buffer
+        .present_with_damage(
+            &damage
+                .iter()
+                .map(|d| softbuffer::Rect {
+                    width: NonZero::new((d.width * scale_factor) as u32)
+                        .expect("should have size"),
+                    height: NonZero::new((d.height * scale_factor) as u32)
+                        .expect("should have size"),
+                    x: (d.x * scale_factor) as u32,
+                    y: (d.y * scale_factor) as u32,
+                })
+                .collect::<Vec<_>>()[..],
+        )
+        .map_err(|_| compositor::SurfaceError::Lost)
 }
 
 pub fn screenshot<T: AsRef<str>>(
