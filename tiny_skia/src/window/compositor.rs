@@ -190,6 +190,9 @@ pub fn present(
         if let Some(last_layers) = last_layers {
             surface.layer_stack.push_front(last_layers.clone());
         }
+
+        on_pre_present();
+        buffer.present()
     } else {
         surface.layer_stack.push_front(renderer.layers().to_vec());
         surface.background_color = background_color;
@@ -213,10 +216,27 @@ pub fn present(
             &damage,
             background_color,
         );
-    }
 
-    on_pre_present();
-    buffer.present().map_err(|_| compositor::SurfaceError::Lost)
+        on_pre_present();
+        let scale_factor = viewport.scale_factor() as f32;
+        let damage = damage.iter().filter_map(|damage| {
+            let (Some(width), Some(height)) = (
+                NonZeroU32::new((damage.width * scale_factor) as u32),
+                NonZeroU32::new((damage.height * scale_factor) as u32),
+            ) else {
+                return None;
+            };
+
+            Some(softbuffer::Rect {
+                width,
+                height,
+                x: (damage.x * scale_factor) as u32,
+                y: (damage.y * scale_factor) as u32,
+            })
+        });
+        buffer.present_with_damage(&damage.collect::<Vec<_>>())
+    }
+    .map_err(|_| compositor::SurfaceError::Lost)
 }
 
 pub fn screenshot(
